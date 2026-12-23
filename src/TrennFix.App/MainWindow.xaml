@@ -31,10 +31,13 @@
             <Button x:Name="ConfirmIbanButton" Click="OnConfirmIban" ToolTip="Neue IBAN wurde beim Lieferanten bestätigt">IBAN bestätigen</Button>
             <Button x:Name="PaidButton" Click="OnMarkPaid">Bezahlt</Button>
             <Button x:Name="CheckedButton" Click="OnMarkChecked" ToolTip="Hinweis gelesen / geprüft">Geprüft</Button>
+            <Button x:Name="WorkerButton" Click="OnAssignWorker" ToolTip="Markierten Rechnungen einen Arbeiter zuordnen">Arbeiter</Button>
 
             <Button DockPanel.Dock="Right" Click="OnSettings" Margin="0">Einstellungen</Button>
             <Button DockPanel.Dock="Right" Click="OnOpenArchive">Archiv</Button>
             <Button DockPanel.Dock="Right" Click="OnExport">Excel-Export</Button>
+            <Button DockPanel.Dock="Right" Click="OnAnalysis" FontWeight="SemiBold"
+                    ToolTip="Ausgaben nach Kategorie, Arbeiter, Lieferant und Monat als Excel-Datei">Ausgabenanalyse</Button>
             <Button DockPanel.Dock="Right" Click="OnPriceList" FontWeight="SemiBold"
                     ToolTip="Gleiche Produkte aus verschiedenen Rechnungen und Lieferanten vergleichen">Preisvergleich</Button>
         </DockPanel>
@@ -82,6 +85,7 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="70"/>
                 <DataGridTextColumn Header="Lieferant" Binding="{Binding Supplier}" Width="2*"/>
+                <DataGridTextColumn Header="Arbeiter" Binding="{Binding Worker}" Width="1.1*"/>
                 <DataGridTextColumn Header="Typ" Binding="{Binding Kind}" Width="80"/>
                 <DataGridTextColumn Header="Rechnungsnr." Binding="{Binding InvoiceNumber}" Width="1.2*"/>
                 <DataGridTextColumn Header="Datum" Binding="{Binding InvoiceDate, StringFormat=dd.MM.yyyy}" Width="85"/>

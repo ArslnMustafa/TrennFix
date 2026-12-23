@@ -128,6 +128,15 @@ public sealed class InvoiceDatabase : IDisposable
             """);
         // columns added in later versions
         EnsureColumn("invoices", "lines_verified", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn("invoices", "worker", "TEXT");
+        Exec("""
+            CREATE TABLE IF NOT EXISTS product_categories (
+                desc_key TEXT PRIMARY KEY,
+                category TEXT NOT NULL,
+                source TEXT NOT NULL,
+                updated TEXT NOT NULL
+            );
+            """);
     }
 
     // ------------------------------------------------------------------ processed mails
@@ -233,7 +242,8 @@ public sealed class InvoiceDatabase : IDisposable
             ("$file", r.FilePath), ("$xml", r.XmlFilePath), ("$mail", r.MailFilePath), ("$sha", r.FileSha256),
             ("$orig", r.OriginalFileName), ("$mid", r.MailMessageId), ("$subj", r.MailSubject), ("$from", r.MailFrom),
             ("$recv", r.MailReceived.ToString("O")), ("$imp", r.ImportedAt.ToString("O")), ("$printed", r.Printed ? 1 : 0), ("$raw", d.RawText));
-        Exec("UPDATE invoices SET lines_verified = $v WHERE id = $id", ("$id", r.Id), ("$v", d.LinesVerified ? 1 : 0));
+        Exec("UPDATE invoices SET lines_verified = $v, worker = $w WHERE id = $id",
+            ("$id", r.Id), ("$v", d.LinesVerified ? 1 : 0), ("$w", string.IsNullOrWhiteSpace(d.Worker) ? null : d.Worker.Trim()));
         for (var i = 0; i < d.Lines.Count; i++)
         {
             var l = d.Lines[i];
@@ -296,6 +306,39 @@ public sealed class InvoiceDatabase : IDisposable
         return (int)count;
     }
 
+    public void SetWorker(long invoiceId, string? worker) =>
+        Exec("UPDATE invoices SET worker = $w WHERE id = $id",
+            ("$id", invoiceId), ("$w", string.IsNullOrWhiteSpace(worker) ? null : worker.Trim()));
+
+    // ------------------------------------------------------------------ product categories
+
+    /// <summary>Category per normalised product description; "manual" (set by the user) always wins over "ai".</summary>
+    public Dictionary<string, (string Category, bool Manual)> GetCategories()
+    {
+        var map = new Dictionary<string, (string, bool)>();
+        using var r = Query("SELECT desc_key, category, source FROM product_categories");
+        while (r.Read()) map[r.GetString(0)] = (r.GetString(1), r.GetString(2) == "manual");
+        return map;
+    }
+
+    public void SetCategories(IEnumerable<string> descKeys, string category, bool manual)
+    {
+        Exec("BEGIN");
+        foreach (var key in descKeys.Distinct())
+        {
+            // an AI suggestion never overwrites the user's own choice
+            Exec(manual
+                    ? "INSERT OR REPLACE INTO product_categories(desc_key, category, source, updated) VALUES ($k, $c, 'manual', $d)"
+                    : """
+                      INSERT INTO product_categories(desc_key, category, source, updated) VALUES ($k, $c, 'ai', $d)
+                      ON CONFLICT(desc_key) DO UPDATE SET category = excluded.category, updated = excluded.updated
+                      WHERE product_categories.source != 'manual'
+                      """,
+                ("$k", key), ("$c", category), ("$d", DateTimeOffset.Now.ToString("O")));
+        }
+        Exec("COMMIT");
+    }
+
     public void MarkPrinted(long invoiceId) => Exec("UPDATE invoices SET printed = 1 WHERE id = $id", ("$id", invoiceId));
 
     /// <summary>User confirmed a (new) IBAN of a supplier → remove the warning on future invoices.</summary>
@@ -319,7 +362,7 @@ public sealed class InvoiceDatabase : IDisposable
                    i.seller_tax_number, i.net_amount, i.tax_amount, i.gross_amount, i.currency, i.payment_method, i.iban, i.bic,
                    i.payment_reference, i.mandate_reference, i.creditor_id, i.discount_terms, i.kind, i.source, i.format_name,
                    i.status, i.warnings, i.file_path, i.xml_file_path, i.mail_file_path, i.file_sha256, i.original_file_name,
-                   i.mail_message_id, i.mail_subject, i.mail_from, i.mail_received, i.imported_at, i.printed, i.lines_verified
+                   i.mail_message_id, i.mail_subject, i.mail_from, i.mail_received, i.imported_at, i.printed, i.lines_verified, i.worker
             FROM invoices i JOIN suppliers s ON s.id = i.supplier_id
             {where}
             ORDER BY i.mail_received DESC, i.id DESC
@@ -348,6 +391,7 @@ public sealed class InvoiceDatabase : IDisposable
             };
             rec.Warnings.AddRange(JsonSerializer.Deserialize<List<string>>(r.GetString(24)) ?? []);
             rec.Data.LinesVerified = r.GetInt32(36) == 1;
+            rec.Data.Worker = r.IsDBNull(37) ? null : r.GetString(37);
             list.Add(rec);
         }
         r.Close();

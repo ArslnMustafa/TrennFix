@@ -103,6 +103,25 @@
                 </StackPanel>
             </TabItem>
 
+            <!-- AI & categories -->
+            <TabItem Header="KI &amp; Kategorien">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="10">
+                        <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8">
+                            Für die Ausgabenanalyse ordnet eine KI (Claude von Anthropic) jedes gekaufte Produkt einer Kategorie zu.
+                            Gesendet werden nur Produktbezeichnungen, Einheiten und Lieferantennamen – keine Preise, Bankdaten
+                            oder Namen von Arbeitern. Jedes Produkt wird nur einmal gefragt. Ihre eigenen Korrekturen haben immer Vorrang.
+                        </TextBlock>
+                        <TextBlock>API-Schlüssel (console.anthropic.com → API Keys):</TextBlock>
+                        <PasswordBox x:Name="AiKey" Margin="0,3,0,6" Padding="4,3"/>
+                        <CheckBox x:Name="AutoCategorize" Margin="0,4,0,10">Neue Produkte nach jedem Abruf automatisch einordnen</CheckBox>
+                        <TextBlock>Kategorien (eine pro Zeile, nach Material):</TextBlock>
+                        <TextBox x:Name="CategoryList" AcceptsReturn="True" Height="260" VerticalScrollBarVisibility="Auto" Margin="0,3,0,0"/>
+                        <Button HorizontalAlignment="Left" Margin="0,6,0,0" Click="OnDefaultCategories">Standardliste wiederherstellen</Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- Own company -->
             <TabItem Header="Eigene Firma">
                 <StackPanel Margin="10">

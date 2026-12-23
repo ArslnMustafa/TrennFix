@@ -67,6 +67,11 @@ public sealed class AppSettings
     public bool AutoSaveDocuments { get; set; }
     /// <summary>Warn when an item costs more than this percentage above the last purchase.</summary>
     public decimal PriceAlertPercent { get; set; } = 3m;
+    /// <summary>Anthropic API key for the AI categorisation, encrypted with Windows DPAPI. Empty = SDK default lookup.</summary>
+    public string ProtectedAiApiKey { get; set; } = "";
+    /// <summary>Categorise new products automatically after each scan.</summary>
+    public bool AutoCategorize { get; set; } = true;
+    public List<string> ProductCategories { get; set; } = [.. Categorization.Categories.Default];
     public bool OcrEnabled { get; set; } = true;
     public string OcrLanguage { get; set; } = "de-DE";
 

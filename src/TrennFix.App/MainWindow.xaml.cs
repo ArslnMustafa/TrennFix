@@ -138,6 +138,21 @@ public partial class MainWindow : Window
                 return await service.RunAsync(source, from, until, progress, ct);
             }, ct);
 
+            if (!summary.Cancelled && summary.InvoicesImported > 0 && settings.AutoCategorize && AiSetup.IsConfigured(settings))
+            {
+                try
+                {
+                    var catProgress = new Progress<string>(t => AddLog(ScanEventLevel.Info, t));
+                    var n = await Task.Run(() => new Core.Categorization.CategoryService(db)
+                        .CategorizeMissingAsync(AiSetup.Create(settings), settings.ProductCategories, db.GetInvoices(), catProgress, ct), ct);
+                    if (n > 0) AddLog(ScanEventLevel.Success, $"{n} neue Produkte per KI kategorisiert.");
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    AddLog(ScanEventLevel.Warning, ex.Message);
+                }
+            }
+
             if (!summary.Cancelled && summary.InvoicesImported > 0)
             {
                 FilterBox.SelectedIndex = 5; // "Letzter Abruf"
@@ -182,7 +197,7 @@ public partial class MainWindow : Window
         CancelButton.IsEnabled = busy;
         Progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         Progress.IsIndeterminate = busy;
-        foreach (var b in new[] { ConfirmIbanButton, PaidButton, CheckedButton, SaveDocsButton, DiscardButton }) b.IsEnabled = !busy;
+        foreach (var b in new[] { ConfirmIbanButton, PaidButton, CheckedButton, SaveDocsButton, DiscardButton, WorkerButton }) b.IsEnabled = !busy;
         FromDate.IsEnabled = ToDate.IsEnabled = !busy;
     }
 
@@ -407,6 +422,32 @@ public partial class MainWindow : Window
         ShellOpen(dlg.FileName);
     }
 
+    private void OnAssignWorker(object sender, RoutedEventArgs e)
+    {
+        var rows = Selected;
+        if (rows.Count == 0)
+        {
+            MessageBox.Show(this, "Bitte zuerst eine oder mehrere Rechnungen markieren.", "Arbeiter");
+            return;
+        }
+        var known = _rows.Select(r => r.Worker).Where(w => w.Length > 0);
+        var dlg = new ChoiceWindow("Arbeiter zuordnen",
+            $"Arbeiter für {rows.Count} markierte Rechnung(en) – aus der Liste wählen oder neu eingeben (leer = keiner):",
+            known, rows.Count == 1 ? rows[0].Worker : null) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        foreach (var row in rows)
+        {
+            _db!.SetWorker(row.Record.Id, dlg.Value);
+            Refresh(row);
+        }
+    }
+
+    private void OnAnalysis(object sender, RoutedEventArgs e)
+    {
+        if (_db is null || _cts is not null) return;
+        new AnalysisWindow(_db, _settings) { Owner = this }.ShowDialog();
+    }
+
     private void OnPriceList(object sender, RoutedEventArgs e)
     {
         if (_db is null || _cts is not null) return;
@@ -415,7 +456,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Es wurden noch keine Rechnungspositionen erkannt.", "Preisvergleich");
             return;
         }
-        new PriceComparisonWindow(_db, _settings.PriceAlertPercent) { Owner = this }.ShowDialog();
+        new PriceComparisonWindow(_db, _settings.PriceAlertPercent, _settings.ProductCategories) { Owner = this }.ShowDialog();
     }
 
     private void OnOpenArchive(object sender, RoutedEventArgs e) => ShellOpen(_settings.ArchiveRoot);

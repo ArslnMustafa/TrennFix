@@ -26,6 +26,7 @@
             <CheckBox x:Name="OnlyCheaper" VerticalAlignment="Center" Margin="16,0,0,0" Checked="OnFilterChanged" Unchecked="OnFilterChanged">Nur wo es günstiger ging</CheckBox>
             <CheckBox x:Name="ShowSingles" VerticalAlignment="Center" Margin="16,0,0,0" Checked="OnFilterChanged" Unchecked="OnFilterChanged">Auch nur einmal gekaufte</CheckBox>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Click="OnSetCategory" ToolTip="Kategorie der markierten Produkte festlegen">Kategorie ändern</Button>
                 <Button Click="OnMerge" ToolTip="Markierte Zeilen sind dasselbe Produkt">Zusammenführen</Button>
                 <Button Click="OnSeparate" ToolTip="Unten markierte Einkäufe gehören nicht zu diesem Produkt">Trennen</Button>
                 <Button Click="OnExport" Margin="0">Excel-Export</Button>
@@ -37,6 +38,7 @@
                   CanUserAddRows="False" SelectionChanged="OnGroupSelected">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Produkt" Binding="{Binding Name}" Width="3*"/>
+                <DataGridTextColumn Header="Kategorie" Binding="{Binding Category}" Width="1.4*"/>
                 <DataGridTextColumn Header="Einheit" Binding="{Binding Unit}" Width="60"/>
                 <DataGridTextColumn Header="Käufe" Binding="{Binding Purchases}" Width="55"/>
                 <DataGridTextColumn Header="Lieferanten" Binding="{Binding Suppliers}" Width="80"/>

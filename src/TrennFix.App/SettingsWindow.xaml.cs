@@ -34,6 +34,9 @@ public partial class SettingsWindow : Window
         ArchiveRoot.Text = _s.ArchiveRoot;
         SaveMail.IsChecked = _s.SaveOriginalMail;
         AutoSave.IsChecked = _s.AutoSaveDocuments;
+        AiKey.Password = SecretProtector.Unprotect(_s.ProtectedAiApiKey);
+        AutoCategorize.IsChecked = _s.AutoCategorize;
+        CategoryList.Text = string.Join(Environment.NewLine, _s.ProductCategories);
         PriceAlert.Text = _s.PriceAlertPercent.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
         OcrEnabled.IsChecked = _s.OcrEnabled;
         InitialFrom.SelectedDate = _s.InitialScanFrom.LocalDateTime.Date;
@@ -58,6 +61,9 @@ public partial class SettingsWindow : Window
         var dlg = new OpenFolderDialog { Title = "Archivordner wählen", InitialDirectory = ArchiveRoot.Text };
         if (dlg.ShowDialog(this) == true) ArchiveRoot.Text = dlg.FolderName;
     }
+
+    private void OnDefaultCategories(object sender, RoutedEventArgs e) =>
+        CategoryList.Text = string.Join(Environment.NewLine, Core.Categorization.Categories.Default);
 
     private void OnResetScan(object sender, RoutedEventArgs e)
     {
@@ -106,6 +112,10 @@ public partial class SettingsWindow : Window
         _s.ArchiveRoot = ArchiveRoot.Text.Trim();
         _s.SaveOriginalMail = SaveMail.IsChecked == true;
         _s.AutoSaveDocuments = AutoSave.IsChecked == true;
+        _s.ProtectedAiApiKey = SecretProtector.Protect(AiKey.Password.Trim());
+        _s.AutoCategorize = AutoCategorize.IsChecked == true;
+        var cats = Lines(CategoryList.Text).Distinct().ToList();
+        if (cats.Count > 0) _s.ProductCategories = cats.Contains("Sonstiges") ? cats : [.. cats, "Sonstiges"];
         if (decimal.TryParse(PriceAlert.Text.Replace('.', ','), System.Globalization.NumberStyles.Number,
                 System.Globalization.CultureInfo.GetCultureInfo("de-DE"), out var pct) && pct >= 0)
             _s.PriceAlertPercent = pct;

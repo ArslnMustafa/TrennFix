@@ -23,6 +23,7 @@ public sealed class InvoiceRow(InvoiceRecord record) : INotifyPropertyChanged
     public bool NeedsCheck => Record.Status is InvoiceStatus.Pruefen;
     public bool IsDuplicate => Record.Status is InvoiceStatus.Duplikat;
     public string Supplier => Record.SupplierName;
+    public string Worker => D.Worker ?? "";
     public string Kind => D.Kind switch
     {
         DocumentKind.Rechnung => "Rechnung",
@@ -63,7 +64,7 @@ public sealed class InvoiceRow(InvoiceRecord record) : INotifyPropertyChanged
     {
         if (string.IsNullOrWhiteSpace(search)) return true;
         var term = search.Trim();
-        return new[] { Supplier, InvoiceNumber, Iban, Record.MailSubject, Record.MailFrom, Gross?.ToString("N2") ?? "", FileName }
+        return new[] { Supplier, Worker, InvoiceNumber, Iban, Record.MailSubject, Record.MailFrom, Gross?.ToString("N2") ?? "", FileName }
                    .Any(s => s.Contains(term, StringComparison.OrdinalIgnoreCase))
                // also find invoices by product name / article number
                || D.Lines.Any(l => l.Description.Contains(term, StringComparison.OrdinalIgnoreCase)

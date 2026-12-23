@@ -108,3 +108,20 @@ public class TextInvoiceParserTests
     [InlineData("AT61 1904 3002 3457 3201", true)]
     public void Validates_ibans(string iban, bool valid) => Assert.Equal(valid, GermanFormats.IsValidIban(iban));
 }
+
+public class WorkerTests
+{
+    private static string? Worker(string text) =>
+        new TextInvoiceParser(new ExtractionOptions()).Parse(text, ExtractionSource.PdfText).Worker;
+
+    [Theory]
+    [InlineData("Rechnung 4711\nArbeiter: Ali Yilmaz\nDatum: 03.11.2026", "Ali Yilmaz")]
+    [InlineData("Arbeiter: Ali Yilmaz   Datum: 03.11.2026", "Ali Yilmaz")]
+    [InlineData("Arbeiter: Ali Yilmaz Datum 03.11.2026", "Ali Yilmaz")]
+    [InlineData("Besteller: Herr Hans-Peter Müller", "Hans-Peter Müller")]
+    [InlineData("Abgeholt von: M. Schneider", "M. Schneider")]
+    [InlineData("Kunde       Arbeiter       Datum\nK-1234      Mehmet Kaya    03.11.2026", "Mehmet Kaya")]
+    [InlineData("Sachbearbeiter: Frau Meier\nRechnung 4711", null)]
+    [InlineData("Rechnung 4711 ohne Angaben", null)]
+    public void Reads_worker_from_invoice(string text, string? expected) => Assert.Equal(expected, Worker(text));
+}

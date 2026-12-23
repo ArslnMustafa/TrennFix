@@ -9,12 +9,13 @@ using TrennFix.Core.Storage;
 
 namespace TrennFix.App;
 
-public sealed class ProductRow(ProductGroup g, decimal alertPercent)
+public sealed class ProductRow(ProductGroup g, decimal alertPercent, string? category)
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
     public ProductGroup Group => g;
     public string Name => g.Name;
+    public string Category => category ?? "";
     public string Unit => g.Unit ?? "";
     public int Purchases => g.PurchaseCount;
     public int Suppliers => g.SupplierCount;
@@ -32,6 +33,7 @@ public sealed class ProductRow(ProductGroup g, decimal alertPercent)
 
     public bool Matches(string term) =>
         string.IsNullOrWhiteSpace(term)
+        || (category?.Contains(term.Trim(), StringComparison.OrdinalIgnoreCase) ?? false)
         || g.Purchases.Any(p => p.Line.Description.Contains(term.Trim(), StringComparison.OrdinalIgnoreCase)
                                 || p.SupplierName.Contains(term.Trim(), StringComparison.OrdinalIgnoreCase)
                                 || (p.Line.ArticleNumber?.Contains(term.Trim(), StringComparison.OrdinalIgnoreCase) ?? false));
@@ -55,21 +57,40 @@ public partial class PriceComparisonWindow : Window
 {
     private readonly InvoiceDatabase _db;
     private readonly decimal _alertPercent;
+    private readonly IReadOnlyList<string> _categories;
     private List<ProductRow> _all = [];
+    private Core.Categorization.CategoryService? _cats;
 
-    public PriceComparisonWindow(InvoiceDatabase db, decimal alertPercent)
+    public PriceComparisonWindow(InvoiceDatabase db, decimal alertPercent, IReadOnlyList<string> categories)
     {
         InitializeComponent();
         _db = db;
         _alertPercent = alertPercent;
+        _categories = categories;
         Reload();
     }
 
     private void Reload()
     {
-        var groups = new ProductCatalog(_db.GetPriceHistory(), _db.GetProductOverrides()).Groups();
-        _all = groups.Select(g => new ProductRow(g, _alertPercent)).ToList();
+        _cats = new Core.Categorization.CategoryService(_db);
+        _all = _cats.Groups.Select(g => new ProductRow(g, _alertPercent, _cats.CategoryOf(g))).ToList();
         ApplyFilter();
+    }
+
+    private void OnSetCategory(object sender, RoutedEventArgs e)
+    {
+        var selected = GroupsGrid.SelectedItems.Cast<ProductRow>().ToList();
+        if (selected.Count == 0 || _cats is null)
+        {
+            MessageBox.Show(this, "Bitte oben ein oder mehrere Produkte markieren.", "Kategorie ändern");
+            return;
+        }
+        var dlg = new ChoiceWindow("Kategorie ändern",
+            $"Kategorie für {selected.Count} Produkt(e). Die KI übernimmt diese Zuordnung künftig als Vorbild:",
+            _categories, selected[0].Category) { Owner = this };
+        if (dlg.ShowDialog() != true || dlg.Value.Length == 0) return;
+        foreach (var row in selected) _cats.SetManual(row.Group, dlg.Value);
+        Reload();
     }
 
     private void ApplyFilter()

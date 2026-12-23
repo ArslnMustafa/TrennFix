@@ -1,0 +1,36 @@
+<Window x:Class="TrennFix.App.AnalysisWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ausgabenanalyse" Width="560" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        FontFamily="Segoe UI" FontSize="13">
+    <StackPanel Margin="16">
+        <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,12">
+            Erstellt eine Excel-Datei: Ausgaben nach Kategorie, Arbeiter, Lieferant und Monat, Preisvergleich und alle Positionen.
+            Grundlage sind die Rechnungen in TrennFix (vorher den Zeitraum mit "Rechnungen abrufen" einlesen).
+        </TextBlock>
+
+        <StackPanel Orientation="Horizontal">
+            <TextBlock VerticalAlignment="Center" Width="110">Rechnungen von:</TextBlock>
+            <DatePicker x:Name="FromDate" Width="130" SelectedDateChanged="OnPeriodChanged"/>
+            <TextBlock VerticalAlignment="Center" Margin="12,0,8,0">bis:</TextBlock>
+            <DatePicker x:Name="ToDate" Width="130" SelectedDateChanged="OnPeriodChanged"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="110,6,0,0">
+            <Button Click="OnLastYear" MinWidth="0" Padding="8,2">Letzte 12 Monate</Button>
+            <Button Click="OnThisYear" MinWidth="0" Padding="8,2">Dieses Jahr</Button>
+            <Button Click="OnLastYearCalendar" MinWidth="0" Padding="8,2">Letztes Jahr</Button>
+        </StackPanel>
+
+        <TextBlock x:Name="InfoText" Margin="0,14,0,0" TextWrapping="Wrap"/>
+        <CheckBox x:Name="UseAi" Margin="0,8,0,0" IsChecked="True">Produkte ohne Kategorie vorher per KI einordnen</CheckBox>
+        <TextBlock x:Name="AiHint" Margin="20,2,0,0" Foreground="Gray" TextWrapping="Wrap" FontSize="12"/>
+
+        <TextBlock x:Name="ProgressText" Margin="0,12,0,0" Foreground="#1F6FB2" TextWrapping="Wrap"/>
+        <ProgressBar x:Name="Progress" Height="6" Margin="0,4,0,0" IsIndeterminate="True" Visibility="Collapsed"/>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="CreateButton" Style="{StaticResource PrimaryButton}" Click="OnCreate">Excel erstellen</Button>
+            <Button x:Name="CloseButton" IsCancel="True" Margin="0">Schließen</Button>
+        </StackPanel>
+    </StackPanel>
+</Window>

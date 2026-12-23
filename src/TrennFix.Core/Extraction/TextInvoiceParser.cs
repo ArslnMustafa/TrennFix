@@ -47,6 +47,7 @@ public sealed partial class TextInvoiceParser(ExtractionOptions options)
         data.PaymentMethod = DetectPaymentMethod(text, data, ownIbanPrinted);
 
         data.SellerName = FindSellerName(lines);
+        data.Worker = FindWorker(lines);
         (data.Lines, data.LinesVerified) = LineItemParser.Parse(lines, data.NetAmount, data.GrossAmount);
         return data;
     }
@@ -376,6 +377,37 @@ public sealed partial class TextInvoiceParser(ExtractionOptions options)
             .ThenBy(c => c.FirstLine)
             .Select(c => c.Display)
             .FirstOrDefault();
+    }
+
+    // ---------------------------------------------------------------- worker
+
+    [GeneratedRegex(@"(?<![A-Za-zäöüÄÖÜ])(?:Arbeiter(?:name)?|Mitarbeiter|Monteur|Besteller|Bestellt\s+(?:von|durch)|Abholer|Abgeholt\s+(?:von|durch)|Abholung\s+durch|Empfangen\s+von|Fahrer)(?![A-Za-zäöüÄÖÜ])", Ci)]
+    private static partial Regex WorkerLabelRegex();
+
+    // A person's name: 1–4 words of letters (with - . '), e.g. "Ali Yilmaz", "M. Schneider", "Hans-Peter Müller"
+    [GeneratedRegex(@"[A-ZÄÖÜa-zäöüß][A-Za-zÄÖÜäöüß.'\-]*(?: [A-ZÄÖÜa-zäöüß][A-Za-zÄÖÜäöüß.'\-]*){0,3}")]
+    private static partial Regex PersonNameRegex();
+
+    private static readonly HashSet<string> NotANameWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "datum", "nr", "nummer", "kunde", "kundennummer", "telefon", "tel", "seite", "lieferschein", "rechnung", "auftrag",
+        "kommission", "projekt", "baustelle", "unterschrift", "vom", "am", "bitte", "ihr", "ihre", "zeichen",
+    };
+
+    private static string? FindWorker(string[] lines)
+    {
+        static List<string> NameWords(string v) =>
+            v.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => !Regex.IsMatch(w, @"^(?:Herr|Frau|Hr\.?|Fr\.?)$", RegexOptions.IgnoreCase))
+                .TakeWhile(w => !NotANameWords.Contains(w.TrimEnd('.', ':')))
+                .ToList();
+
+        var raw = FindLabeledValue(lines, WorkerLabelRegex(), PersonNameRegex(), 30,
+            v => NameWords(v) is { Count: > 0 } words && string.Concat(words).Count(char.IsLetter) >= 2);
+        if (raw is null) return null;
+        // "Ali Yilmaz Datum 05.11." → "Ali Yilmaz"
+        var name = string.Join(' ', NameWords(raw)).Trim().TrimEnd('.', ',', ':');
+        return name.Length is >= 2 and <= 40 ? name : null;
     }
 
     // ---------------------------------------------------------------- helpers
