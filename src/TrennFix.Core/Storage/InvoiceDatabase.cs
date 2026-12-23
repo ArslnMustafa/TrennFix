@@ -12,6 +12,13 @@ namespace TrennFix.Core.Storage;
 /// <summary>Documents of an invoice that is listed but not yet written to the archive folder.</summary>
 public sealed record PendingFiles(byte[] Main, string MainExtension, byte[]? Xml, byte[]? Mail, string MailExtension);
 
+public static class CategorySources
+{
+    public const string Manual = "manual";
+    public const string Ai = "ai";
+    public const string Rule = "rule";
+}
+
 public sealed class InvoiceDatabase : IDisposable
 {
     private readonly SqliteConnection _db;
@@ -312,30 +319,38 @@ public sealed class InvoiceDatabase : IDisposable
 
     // ------------------------------------------------------------------ product categories
 
-    /// <summary>Category per normalised product description; "manual" (set by the user) always wins over "ai".</summary>
-    public Dictionary<string, (string Category, bool Manual)> GetCategories()
+    /// <summary>
+    /// Category per normalised product description and where it came from:
+    /// "manual" (the user, also via Excel import) &gt; "ai" &gt; "rule" (offline keyword rules).
+    /// </summary>
+    public Dictionary<string, (string Category, string Source)> GetCategories()
     {
-        var map = new Dictionary<string, (string, bool)>();
+        var map = new Dictionary<string, (string, string)>();
         using var r = Query("SELECT desc_key, category, source FROM product_categories");
-        while (r.Read()) map[r.GetString(0)] = (r.GetString(1), r.GetString(2) == "manual");
+        while (r.Read()) map[r.GetString(0)] = (r.GetString(1), r.GetString(2));
         return map;
     }
 
-    public void SetCategories(IEnumerable<string> descKeys, string category, bool manual)
+    public void SetCategories(IEnumerable<string> descKeys, string category, string source)
     {
+        // A weaker source never overwrites a stronger one: rule < ai < manual.
+        var sql = source switch
+        {
+            CategorySources.Manual => "INSERT OR REPLACE INTO product_categories(desc_key, category, source, updated) VALUES ($k, $c, $s, $d)",
+            CategorySources.Ai => """
+                INSERT INTO product_categories(desc_key, category, source, updated) VALUES ($k, $c, $s, $d)
+                ON CONFLICT(desc_key) DO UPDATE SET category = excluded.category, source = excluded.source, updated = excluded.updated
+                WHERE product_categories.source != 'manual'
+                """,
+            _ => """
+                INSERT INTO product_categories(desc_key, category, source, updated) VALUES ($k, $c, $s, $d)
+                ON CONFLICT(desc_key) DO UPDATE SET category = excluded.category, updated = excluded.updated
+                WHERE product_categories.source = 'rule'
+                """,
+        };
         Exec("BEGIN");
         foreach (var key in descKeys.Distinct())
-        {
-            // an AI suggestion never overwrites the user's own choice
-            Exec(manual
-                    ? "INSERT OR REPLACE INTO product_categories(desc_key, category, source, updated) VALUES ($k, $c, 'manual', $d)"
-                    : """
-                      INSERT INTO product_categories(desc_key, category, source, updated) VALUES ($k, $c, 'ai', $d)
-                      ON CONFLICT(desc_key) DO UPDATE SET category = excluded.category, updated = excluded.updated
-                      WHERE product_categories.source != 'manual'
-                      """,
-                ("$k", key), ("$c", category), ("$d", DateTimeOffset.Now.ToString("O")));
-        }
+            Exec(sql, ("$k", key), ("$c", category), ("$s", source), ("$d", DateTimeOffset.Now.ToString("O")));
         Exec("COMMIT");
     }
 

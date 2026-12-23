@@ -37,6 +37,9 @@ public sealed record CategorizeItem(int Id, string Description, string? Unit, st
 /// <summary>Assigns one of the given categories to each product description.</summary>
 public interface ICategorizer
 {
+    /// <summary>Stored with the result: "ai" or "rule".</summary>
+    string Source { get; }
+
     /// <returns>Category per item id; items the categorizer could not assign are missing.</returns>
     Task<Dictionary<int, string>> CategorizeAsync(
         IReadOnlyList<CategorizeItem> items,

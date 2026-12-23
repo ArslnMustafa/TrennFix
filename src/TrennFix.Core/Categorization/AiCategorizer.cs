@@ -14,6 +14,8 @@ public sealed class AiCategorizer : ICategorizer
 {
     public const string Model = "claude-opus-5-6";
 
+    public string Source => Storage.CategorySources.Ai;
+
     private readonly AnthropicClient _client;
 
     /// <param name="apiKey">Key from the settings; empty = the SDK's own lookup (ANTHROPIC_API_KEY or an `ant auth login` profile).</param>

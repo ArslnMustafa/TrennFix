@@ -138,14 +138,21 @@ public partial class MainWindow : Window
                 return await service.RunAsync(source, from, until, progress, ct);
             }, ct);
 
-            if (!summary.Cancelled && summary.InvoicesImported > 0 && settings.AutoCategorize && AiSetup.IsConfigured(settings))
+            if (!summary.Cancelled && summary.InvoicesImported > 0)
             {
                 try
                 {
+                    // free keyword rules first, then (optionally) the AI for what is still open
                     var catProgress = new Progress<string>(t => AddLog(ScanEventLevel.Info, t));
-                    var n = await Task.Run(() => new Core.Categorization.CategoryService(db)
-                        .CategorizeMissingAsync(AiSetup.Create(settings), settings.ProductCategories, db.GetInvoices(), catProgress, ct), ct);
-                    if (n > 0) AddLog(ScanEventLevel.Success, $"{n} neue Produkte per KI kategorisiert.");
+                    var byRule = await Task.Run(() => new Core.Categorization.CategoryService(db)
+                        .CategorizeMissingAsync(new Core.Categorization.KeywordCategorizer(), settings.ProductCategories, db.GetInvoices(), null, ct), ct);
+                    if (byRule > 0) AddLog(ScanEventLevel.Success, $"{byRule} Produkte per Stichwort kategorisiert.");
+                    if (settings.AutoCategorize && AiSetup.IsConfigured(settings))
+                    {
+                        var byAi = await Task.Run(() => new Core.Categorization.CategoryService(db)
+                            .CategorizeMissingAsync(AiSetup.Create(settings), settings.ProductCategories, db.GetInvoices(), catProgress, ct), ct);
+                        if (byAi > 0) AddLog(ScanEventLevel.Success, $"{byAi} Produkte per KI kategorisiert.");
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

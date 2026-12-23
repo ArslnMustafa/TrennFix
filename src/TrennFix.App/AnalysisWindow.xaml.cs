@@ -41,8 +41,67 @@ public partial class AnalysisWindow : Window
         if (InfoText is null || FromDate.SelectedDate is null || ToDate.SelectedDate is null) return;
         var (from, to) = Period();
         var invoices = _db.GetInvoices().Where(i => SpendingReport.EffectiveDate(i) >= from && SpendingReport.EffectiveDate(i) <= to).ToList();
+        var service = new CategoryService(_db);
+        // free keyword rules are always applied first
+        service.CategorizeMissingAsync(new KeywordCategorizer(), _settings.ProductCategories, invoices, null, CancellationToken.None)
+            .GetAwaiter().GetResult();
         var missing = new CategoryService(_db).CountMissing(invoices);
-        InfoText.Text = $"{invoices.Count} Rechnungen im Zeitraum · {invoices.Sum(i => i.Data.Lines.Count)} Positionen · {missing} Produkte noch ohne Kategorie";
+        InfoText.Text = $"{invoices.Count} Rechnungen im Zeitraum · {invoices.Sum(i => i.Data.Lines.Count)} Positionen · " +
+                        (missing == 0 ? "alle Produkte haben eine Kategorie ✓" : $"{missing} Produkte noch ohne Kategorie");
+    }
+
+    private List<Core.Models.InvoiceRecord> InvoicesInPeriod()
+    {
+        var (from, to) = Period();
+        return _db.GetInvoices().Where(i => SpendingReport.EffectiveDate(i) >= from && SpendingReport.EffectiveDate(i) <= to).ToList();
+    }
+
+    private void OnExportMissing(object sender, RoutedEventArgs e) => ExportCategories(onlyMissing: true);
+    private void OnExportAll(object sender, RoutedEventArgs e) => ExportCategories(onlyMissing: false);
+
+    private void ExportCategories(bool onlyMissing)
+    {
+        var items = new CategoryService(_db).Items(InvoicesInPeriod());
+        if (onlyMissing) items = items.Where(i => i.Category is null).ToList();
+        if (items.Count == 0)
+        {
+            MessageBox.Show(this, onlyMissing ? "Alle Produkte im Zeitraum haben bereits eine Kategorie." : "Keine Produkte im Zeitraum.", Title);
+            return;
+        }
+        var dlg = new SaveFileDialog
+        {
+            Filter = "Excel-Datei (*.xlsx)|*.xlsx",
+            FileName = $"Kategorien_{(onlyMissing ? "offen" : "alle")}_{DateTime.Today:yyyy-MM-dd}.xlsx",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        CategoryExchange.Export(items, _settings.ProductCategories, dlg.FileName);
+        MessageBox.Show(this,
+            $"{items.Count} Produkte exportiert.\n\nSo geht es weiter:\n" +
+            "1. Die Datei im Chat an Claude geben und bitten, die Spalte \"Kategorie\" auszufüllen (oder selbst ausfüllen).\n" +
+            "2. Die ausgefüllte Datei hier mit \"Kategorien importieren\" einlesen.",
+            Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        Process.Start("explorer.exe", $"/select,\"{dlg.FileName}\"");
+    }
+
+    private void OnImport(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = "Excel-Datei (*.xlsx)|*.xlsx" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var result = new CategoryService(_db).Import(CategoryExchange.Read(dlg.FileName), _settings.ProductCategories);
+            var text = $"{result.Changed} Kategorien übernommen, {result.Unchanged} unverändert.";
+            if (result.UnknownCategories.Count > 0)
+                text += "\n\nDiese Kategorien gibt es in TrennFix nicht (Zeilen übersprungen – ggf. unter Einstellungen → KI & Kategorien ergänzen):\n• "
+                        + string.Join("\n• ", result.UnknownCategories);
+            MessageBox.Show(this, text, "Kategorien importieren", MessageBoxButton.OK,
+                result.UnknownCategories.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Kategorien importieren", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        UpdateInfo();
     }
 
     private void OnLastYear(object sender, RoutedEventArgs e) => SetPeriod(DateTime.Today.AddYears(-1).AddDays(1), DateTime.Today);

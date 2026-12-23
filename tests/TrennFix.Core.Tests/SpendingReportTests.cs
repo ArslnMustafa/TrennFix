@@ -21,6 +21,7 @@ public sealed class SpendingReportTests : IDisposable
     /// <summary>Stands in for Claude: answers by keyword and records what it was asked.</summary>
     private sealed class FakeCategorizer : ICategorizer
     {
+        public string Source => CategorySources.Ai;
         public List<string> Asked { get; } = [];
         public List<(string, string)> ExamplesSeen { get; } = [];
 
@@ -138,6 +139,24 @@ public sealed class SpendingReportTests : IDisposable
         Assert.Equal("Metall & Stahl", new CategoryService(db).CategoryOf(cableGroup));
 
         // ---- report for the last year
+        // ---- Excel exchange: export → someone fills in the file (here: changes paper to "Sonstiges") → import
+        var exchange = Path.Combine(_dir.FullName, "kategorien.xlsx");
+        CategoryExchange.Export(new CategoryService(db).Items(invoices), Categories.Default, exchange);
+        using (var edit = new XLWorkbook(exchange))
+        {
+            var sheet = edit.Worksheet("Produkte");
+            var paperRow = sheet.Column(2).CellsUsed().First(c => c.GetString().StartsWith("Kopierpapier")).Address.RowNumber;
+            Assert.Equal("Büro & IT", sheet.Cell(paperRow, 7).GetString()); // pre-filled with the current category
+            sheet.Cell(paperRow, 7).Value = "sonstiges";                      // case does not matter
+            sheet.Cell(paperRow + 1, 7).Value = "Erfundene Kategorie";
+            edit.Save();
+        }
+        var imported = new CategoryService(db).Import(CategoryExchange.Read(exchange), Categories.Default);
+        Assert.Equal(1, imported.Changed);
+        Assert.Equal(["Erfundene Kategorie"], imported.UnknownCategories);
+        var paperGroup = new CategoryService(db).Groups.Single(g => g.Name.StartsWith("Kopierpapier"));
+        Assert.Equal("Sonstiges", new CategoryService(db).CategoryOf(paperGroup));
+
         var report = new SpendingReport(db, DateOnly.FromDateTime(DateTime.Today.AddYears(-1)), DateOnly.FromDateTime(DateTime.Today));
         var expectedTotal = invoices.Sum(SpendingReport.NetOf);
         Assert.Equal(expectedTotal, report.Total);              // categories add up to the invoices
@@ -165,5 +184,30 @@ public sealed class SpendingReportTests : IDisposable
         Assert.Equal([SpendingReport.NoWorker, "Ali Yilmaz", "Mehmet Kaya", "Gesamt"],
             Enumerable.Range(2, 4).Select(r => workers.Cell(r, 1).GetString()));
         Assert.Contains(wb.Worksheet("Preisvergleich").Column(1).CellsUsed(), c => c.GetString().StartsWith("Mantelleitung"));
+    }
+}
+
+public sealed class CategoryPriorityTests : IDisposable
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("trennfix-cat-test");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        _dir.Delete(true);
+    }
+
+    [Fact]
+    public void Manual_beats_ai_beats_keyword_rule()
+    {
+        using var db = new InvoiceDatabase(Path.Combine(_dir.FullName, "t.db"));
+        db.SetCategories(["a"], "Holz & Holzwerkstoffe", CategorySources.Rule);
+        db.SetCategories(["a"], "Metall & Stahl", CategorySources.Ai);           // ai overwrites rule
+        Assert.Equal(("Metall & Stahl", CategorySources.Ai), db.GetCategories()["a"]);
+        db.SetCategories(["a"], "Glas", CategorySources.Rule);                   // rule does not overwrite ai
+        Assert.Equal("Metall & Stahl", db.GetCategories()["a"].Category);
+        db.SetCategories(["a"], "Sonstiges", CategorySources.Manual);
+        db.SetCategories(["a"], "Glas", CategorySources.Ai);                     // ai does not overwrite the user
+        Assert.Equal(("Sonstiges", CategorySources.Manual), db.GetCategories()["a"]);
     }
 }
